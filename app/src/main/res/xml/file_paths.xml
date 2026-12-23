@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="documents" path="Documents/" />
+    <external-files-path name="download" path="Download/" />
+    <external-files-path name="backups" path="backups/" />
+    <external-files-path name="prints" path="prints/" />
+    <external-files-path name="exports" path="exports/" />
+    <files-path name="backups_internal" path="backups/" />
+    <files-path name="exports_internal" path="exports/" />
+    <files-path name="prints_internal" path="prints/" />
+    <files-path name="shared" path="shared/" />
+</paths>
