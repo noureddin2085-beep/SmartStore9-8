@@ -1,0 +1,84 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git clone --depth=1 --branch "${REF_NAME}" \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${REPO}.git" _repo
+          shopt -s dotglob
+          mv _repo/* .
+          rm -rf _repo
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Configure permanent signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SMARTSTORE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SMARTSTORE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SMARTSTORE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SMARTSTORE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || (echo "::error::Missing SMARTSTORE_KEYSTORE_BASE64 secret"; exit 1)
+          test -n "$STORE_PASSWORD" || (echo "::error::Missing SMARTSTORE_STORE_PASSWORD secret"; exit 1)
+          test -n "$KEY_ALIAS" || (echo "::error::Missing SMARTSTORE_KEY_ALIAS secret"; exit 1)
+          test -n "$KEY_PASSWORD" || (echo "::error::Missing SMARTSTORE_KEY_PASSWORD secret"; exit 1)
+          mkdir -p app
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/smartstore-release.keystore
+          chmod 600 app/smartstore-release.keystore
+          umask 077
+          cat > keystore.properties <<PROP
+          storeFile=app/smartstore-release.keystore
+          storePassword=${STORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          PROP
+
+      - name: Unit tests (money flows, backup codec, PIN)
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Build release APK with permanent key
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Build debug APK (internal testing only — do not distribute)
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Cleanup signing material
+        if: always()
+        run: |
+          rm -f app/smartstore-release.keystore keystore.properties
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartStore-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartStore-debug-apk-internal-only
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 3
+          if-no-files-found: error
