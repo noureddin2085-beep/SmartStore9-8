@@ -1,0 +1,12 @@
+*.iml
+.gradle/
+local.properties
+build/
+app/build/
+.idea/
+*.apk
+keystore.properties
+
+# Private Android signing keys - never commit
+*.keystore
+*.jks
