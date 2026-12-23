@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https:; base-uri 'none'; form-action 'none';" />
+<title>SmartStore — Licences</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; color: #1f2937; }
+  h1 { font-size: 22px; }
+  fieldset { border: 1px solid #d1d5db; border-radius: 8px; margin-bottom: 16px; }
+  input, textarea { width: 100%; box-sizing: border-box; padding: 8px; margin: 4px 0 10px; }
+  button { padding: 8px 14px; margin-right: 6px; cursor: pointer; }
+  .keybox { font-family: monospace; font-size: 20px; background: #f3f4f6; padding: 10px; border-radius: 6px; text-align: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { border-bottom: 1px solid #e5e7eb; padding: 6px; text-align: left; vertical-align: top; }
+  .muted { color: #6b7280; font-size: 13px; }
+  .err { color: #b91c1c; }
+</style>
+</head>
+<body>
+<h1>Gestion des licences SmartStore</h1>
+<p class="muted">Les clés sont générées et stockées sur le serveur. Aucun secret n'est présent dans cette page ni dans l'application. Le jeton d'administration est gardé en mémoire uniquement (il n'est jamais enregistré dans le navigateur).</p>
+
+<fieldset>
+  <legend>Connexion</legend>
+  <label>URL de l'API (HTTPS)</label>
+  <input id="apiUrl" placeholder="https://votre-serveur.exemple/api/admin-api.php" />
+  <label>Jeton d'administration</label>
+  <input id="adminToken" type="password" autocomplete="off" />
+  <button id="btnList">Actualiser la liste</button>
+</fieldset>
+
+<fieldset>
+  <legend>Nouvelle licence</legend>
+  <label>Note (ex. nom du client)</label>
+  <input id="note" maxlength="200" />
+  <button id="btnCreate">Générer une clé</button>
+  <div class="keybox" id="keyOut">—</div>
+  <button id="btnCopy">Copier la clé</button>
+  <p class="muted">La clé n'est liée à un appareil qu'à sa première activation dans l'application.</p>
+</fieldset>
+
+<fieldset>
+  <legend>Licences existantes</legend>
+  <div id="status" class="muted"></div>
+  <table>
+    <thead><tr><th>Clé</th><th>Appareil</th><th>Note</th><th>État</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</fieldset>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let lastKey = "";
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+
+  async function call(payload) {
+    const url = $("apiUrl").value.trim();
+    const token = $("adminToken").value;
+    if (!url.startsWith("https://")) throw new Error("L'URL doit commencer par https://");
+    if (!token) throw new Error("Saisir le jeton d'administration");
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Admin-Token": token },
+      body: JSON.stringify(payload)
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.ok === false) throw new Error(json.error || ("HTTP " + res.status));
+    return json;
+  }
+
+  function setStatus(msg, isErr = false) {
+    const el = $("status");
+    el.textContent = msg;
+    el.className = isErr ? "err" : "muted";
+  }
+
+  async function refresh() {
+    try {
+      const { licenses } = await call({ action: "list" });
+      const rows = Object.entries(licenses || {}).reverse().map(([key, l]) => {
+        const state = l.revoked ? "révoquée" : (l.deviceId ? "activée" : "non utilisée");
+        return `<tr>
+          <td><code>${esc(key)}</code></td>
+          <td><code>${esc(l.deviceId || "—")}</code></td>
+          <td>${esc(l.note)}</td>
+          <td>${state}</td>
+          <td>${l.revoked ? "" : `<button data-revoke="${esc(key)}">Révoquer</button>`}</td>
+        </tr>`;
+      });
+      $("rows").innerHTML = rows.join("") || `<tr><td colspan="5" class="muted">Aucune licence</td></tr>`;
+      setStatus(`${rows.length} licence(s)`);
+    } catch (e) { setStatus(e.message, true); }
+  }
+
+  $("btnList").onclick = refresh;
+
+  $("btnCreate").onclick = async () => {
+    try {
+      const { key } = await call({ action: "create", note: $("note").value.trim() });
+      lastKey = key;
+      $("keyOut").textContent = key;
+      $("note").value = "";
+      refresh();
+    } catch (e) { setStatus(e.message, true); }
+  };
+
+  $("btnCopy").onclick = async () => {
+    if (!lastKey) return setStatus("Générez d'abord une clé", true);
+    await navigator.clipboard.writeText(lastKey);
+    setStatus("Clé copiée");
+  };
+
+  $("rows").onclick = async (ev) => {
+    const key = ev.target?.dataset?.revoke;
+    if (!key || !confirm(`Révoquer la clé ${key} ?`)) return;
+    try { await call({ action: "revoke", key }); refresh(); }
+    catch (e) { setStatus(e.message, true); }
+  };
+</script>
+</body>
+</html>
