@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.smartstore.app.data.UserAccount
 
 /**
- * شاشة الدخول الاحترافية (v9.8.1).
+ * شاشة الدخول الاحترافية (v9.9.0).
  * تظهر عند كل تشغيل قبل لوحة الإدارة ولا يُفتح أي قسم قبل التحقق من اسم الحساب وكلمة السر.
  */
 @Composable
@@ -258,7 +258,7 @@ fun LoginScreen(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        "SmartStore v9.8.1",
+                        "SmartStore v9.9.0",
                         color = Color(0xFFE2E8F0),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold
