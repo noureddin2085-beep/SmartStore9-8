@@ -34,13 +34,17 @@ object ImportSourceAnalyzer {
         val name = resolveDisplayName(context, uri)
         val ext = name.substringAfterLast('.', "").lowercase()
         return when (ext) {
-            "xlsx" -> Report(
-                name,
-                "Excel (.xlsx)",
-                readXlsx(context, uri),
-                emptyList(),
-                listOf("تم تحليل الملف للمعاينة فقط. لم يتم تعديل قاعدة البيانات.")
-            )
+            "xlsx" -> try {
+                Report(
+                    name,
+                    "Excel (.xlsx)",
+                    readXlsx(context, uri),
+                    emptyList(),
+                    listOf("تم تحليل الملف للمعاينة فقط. لم يتم تعديل قاعدة البيانات.")
+                )
+            } catch (e: Exception) {
+                error("تعذر قراءة ملف Excel. تأكد أنه بصيغة .xlsx صالحة. (${e.message?.take(80) ?: "خطأ غير معروف"})")
+            }
             "csv", "txt", "tsv" -> Report(
                 name,
                 "CSV / Text",
@@ -247,9 +251,33 @@ object ImportSourceAnalyzer {
         return rows
     }
 
-    private fun parseXml(bytes: ByteArray) =
-        DocumentBuilderFactory.newInstance().apply {
+    /**
+     * Secure-ish XML parse for XLSX parts.
+     * Some Android DocumentBuilderFactory implementations throw when setting
+     * "disallow-doctype-decl" — that was surfacing as the raw feature URL in the UI.
+     * Features are applied best-effort; parse still runs if unsupported.
+     */
+    private fun parseXml(bytes: ByteArray): org.w3c.dom.Document {
+        val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        }.newDocumentBuilder().parse(bytes.inputStream())
+            isExpandEntityReferences = false
+            try {
+                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            } catch (_: Exception) { /* not supported on this device */ }
+            try {
+                setFeature("http://xml.org/sax/features/external-general-entities", false)
+            } catch (_: Exception) { }
+            try {
+                setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            } catch (_: Exception) { }
+            try {
+                setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "")
+            } catch (_: Exception) { }
+            try {
+                setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "")
+            } catch (_: Exception) { }
+        }
+        return factory.newDocumentBuilder().parse(bytes.inputStream())
+    }
 }
+
