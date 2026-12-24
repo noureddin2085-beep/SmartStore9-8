@@ -144,6 +144,7 @@ fun SmartStoreApp(vm: MainViewModel) {
     var openAddProductFromDash by remember { mutableStateOf(false) }
     var showSwitchAccountDialog by remember { mutableStateOf(false) }
     var showActivation by remember { mutableStateOf(false) }
+    var showPrintCenter by remember { mutableStateOf(false) }
     var licenseTick by remember { mutableStateOf(0) }
     val licenseNow = remember(licenseTick) {
         com.smartstore.app.license.LicenseManager.status(context)
@@ -216,6 +217,7 @@ fun SmartStoreApp(vm: MainViewModel) {
                     var showShiftClose by remember { mutableStateOf(false) }
                     var showShiftStart by remember { mutableStateOf(false) }
                     LanguageMenuButton()
+                    IconButton(onClick = { showPrintCenter = true }) { Icon(Icons.Filled.Print, tr("مركز الطباعة")) }
                     IconButton(onClick = { showAbout = true }) { Icon(Icons.Filled.Info, tr("حول البرنامج")) }
                     IconButton(onClick = { showContact = true }) { Icon(Icons.Filled.Phone, tr("تواصل معنا")) }
                     IconButton(onClick = { showMore = true }) { Icon(Icons.Filled.Apps, tr("المزيد")) }
@@ -492,6 +494,25 @@ fun SmartStoreApp(vm: MainViewModel) {
             },
             onDismiss = { showSwitchAccountDialog = false }
         )
+    }
+
+    if (showPrintCenter) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showPrintCenter = false },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                PrintCenterScreen(
+                    products = products,
+                    sales = sales,
+                    purchases = purchases,
+                    onClose = { showPrintCenter = false }
+                )
+            }
+        }
     }
 
     if (showActivation && !licenseNow.activated) {
